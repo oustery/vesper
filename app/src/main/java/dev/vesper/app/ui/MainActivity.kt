@@ -29,6 +29,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Nightlight
 import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -39,7 +40,12 @@ import androidx.compose.material3.LargeFloatingActionButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TimePicker
+import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -57,6 +63,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -179,6 +186,9 @@ fun HomeScreen(vm: VesperViewModel = viewModel()) {
     var dragging by remember { mutableFloatStateOf(Float.NaN) }
     val sliderValue = if (dragging.isNaN()) state.intensity.toFloat() else dragging
 
+    // Which schedule time is being edited: 0 = sleep start, 1 = wake end.
+    var editingTime by remember { mutableStateOf<Int?>(null) }
+
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
         floatingActionButton = {
@@ -299,6 +309,94 @@ fun HomeScreen(vm: VesperViewModel = viewModel()) {
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
+            // Sleep timer (v0.2.0): auto-off after a fixed interval.
+            Text("Таймер засыпания", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(15, 30, 45, 60).forEach { minutes ->
+                    AssistChip(
+                        onClick = { vm.startSleepTimer(minutes) },
+                        label = { Text("$minutes мин") },
+                    )
+                }
+            }
+            if (state.timerEnd > System.currentTimeMillis()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Text(
+                        "Выключение в ${formatClock(state.timerEnd)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    AssistChip(onClick = { vm.cancelSleepTimer() }, label = { Text("Отменить") })
+                }
+            }
+
+            // Night window schedule (v0.2.0): daily on/off by wall clock.
+            Text("Расписание", style = MaterialTheme.typography.titleMedium)
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Включать ночью по времени",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Switch(
+                            checked = state.scheduleEnabled,
+                            onCheckedChange = { vm.setScheduleEnabled(it) },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Сон",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            minutesLabel(state.sleepStartMin),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { editingTime = 0 },
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Подъём",
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            minutesLabel(state.sleepEndMin),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.clickable { editingTime = 1 },
+                        )
+                    }
+                }
+            }
+
+            // Fade duration (v0.2.0).
+            Text("Длительность перехода", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf(1, 2, 3).forEach { seconds ->
+                    FilterChip(
+                        selected = state.transitionSeconds == seconds,
+                        onClick = { vm.setTransition(seconds) },
+                        label = { Text("$seconds с") },
+                    )
+                }
+            }
+
             // Safety reminder (spec 7.4).
             Card(
                 colors = CardDefaults.cardColors(
@@ -321,4 +419,59 @@ fun HomeScreen(vm: VesperViewModel = viewModel()) {
             Spacer(Modifier.height(80.dp))
         }
     }
+
+    // Time picker dialog for the night window.
+    editingTime?.let { which ->
+        val current = if (which == 0) state.sleepStartMin else state.sleepEndMin
+        val pickerState = rememberTimePickerState(
+            initialHour = current / 60,
+            initialMinute = current % 60,
+            is24Hour = true,
+        )
+        Dialog(onDismissRequest = { editingTime = null }) {
+            Surface(
+                shape = RoundedCornerShape(20.dp),
+                color = MaterialTheme.colorScheme.surface,
+            ) {
+                Column(Modifier.padding(20.dp)) {
+                    Text(
+                        if (which == 0) "Время сна" else "Время подъёма",
+                        style = MaterialTheme.typography.titleMedium,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    TimePicker(state = pickerState)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.End,
+                    ) {
+                        TextButton(onClick = { editingTime = null }) {
+                            Text("Отмена")
+                        }
+                        TextButton(onClick = {
+                            val picked = pickerState.hour * 60 + pickerState.minute
+                            if (which == 0) vm.setSleepTime(picked, state.sleepEndMin)
+                            else vm.setSleepTime(state.sleepStartMin, picked)
+                            editingTime = null
+                        }) {
+                            Text("Готово")
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
+
+private fun formatClock(epochMs: Long): String {
+    val cal = java.util.Calendar.getInstance()
+    cal.timeInMillis = epochMs
+    return String.format(
+        Locale.US,
+        "%02d:%02d",
+        cal.get(java.util.Calendar.HOUR_OF_DAY),
+        cal.get(java.util.Calendar.MINUTE),
+    )
+}
+
+private fun minutesLabel(minutes: Int): String =
+    String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60)

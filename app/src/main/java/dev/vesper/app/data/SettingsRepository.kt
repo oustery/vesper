@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,10 @@ data class DimState(
     val tintPreset: TintPreset = TintPreset.AMBER,
     val activePreset: String = PRESET_READING,
     val transitionSeconds: Int = 2,
+    val timerEnd: Long = 0L,          // sleep timer deadline, epoch ms (0 = off)
+    val scheduleEnabled: Boolean = false,
+    val sleepStartMin: Int = 23 * 60, // minutes from midnight
+    val sleepEndMin: Int = 7 * 60,
 ) {
     /** Overlay layer color: tint base color with alpha scaled by intensity (max 90%). */
     val overlayColor: Int
@@ -77,6 +82,10 @@ object SettingsRepository {
     private val KEY_TINT = stringPreferencesKey("tint_preset")
     private val KEY_ACTIVE = stringPreferencesKey("active_preset")
     private val KEY_TRANSITION = intPreferencesKey("transition_seconds")
+    private val KEY_TIMER_END = longPreferencesKey("timer_end_epoch_ms")
+    private val KEY_SCHEDULE_ENABLED = booleanPreferencesKey("schedule_enabled")
+    private val KEY_SLEEP_START = intPreferencesKey("sleep_start_min")
+    private val KEY_SLEEP_END = intPreferencesKey("sleep_end_min")
 
     fun flow(context: Context): Flow<DimState> =
         context.applicationContext.dataStore.data.map { p ->
@@ -86,6 +95,10 @@ object SettingsRepository {
                 tintPreset = TintPreset.from(p[KEY_TINT]),
                 activePreset = p[KEY_ACTIVE] ?: PRESET_READING,
                 transitionSeconds = (p[KEY_TRANSITION] ?: 2).coerceIn(1, 3),
+                timerEnd = p[KEY_TIMER_END] ?: 0L,
+                scheduleEnabled = p[KEY_SCHEDULE_ENABLED] ?: false,
+                sleepStartMin = (p[KEY_SLEEP_START] ?: 23 * 60).coerceIn(0, 24 * 60 - 1),
+                sleepEndMin = (p[KEY_SLEEP_END] ?: 7 * 60).coerceIn(0, 24 * 60 - 1),
             )
         }
 
@@ -117,6 +130,26 @@ object SettingsRepository {
     suspend fun setTransitionSeconds(context: Context, seconds: Int) {
         context.applicationContext.dataStore.edit {
             it[KEY_TRANSITION] = seconds.coerceIn(1, 3)
+        }
+    }
+
+    suspend fun setTimerEnd(context: Context, epochMs: Long) {
+        context.applicationContext.dataStore.edit { it[KEY_TIMER_END] = epochMs }
+    }
+
+    suspend fun setScheduleEnabled(context: Context, value: Boolean) {
+        context.applicationContext.dataStore.edit { it[KEY_SCHEDULE_ENABLED] = value }
+    }
+
+    suspend fun setSleepStart(context: Context, minutes: Int) {
+        context.applicationContext.dataStore.edit {
+            it[KEY_SLEEP_START] = minutes.coerceIn(0, 24 * 60 - 1)
+        }
+    }
+
+    suspend fun setSleepEnd(context: Context, minutes: Int) {
+        context.applicationContext.dataStore.edit {
+            it[KEY_SLEEP_END] = minutes.coerceIn(0, 24 * 60 - 1)
         }
     }
 

@@ -51,5 +51,16 @@
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
             </intent-filter>
         </receiver>
+
+        <!-- Explicit-intent alarm receivers (v0.2.0): sleep timer + night window. -->
+        <receiver
+            android:name=".receiver.AutoOffReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".receiver.ScheduleOnReceiver"
+            android:exported="false" />
+        <receiver
+            android:name=".receiver.ScheduleOffReceiver"
+            android:exported="false" />
     </application>
 </manifest>

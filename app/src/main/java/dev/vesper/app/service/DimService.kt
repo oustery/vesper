@@ -22,6 +22,7 @@ import dev.vesper.app.R
 import dev.vesper.app.data.DimState
 import dev.vesper.app.data.SettingsRepository
 import dev.vesper.app.data.presetName
+import dev.vesper.app.scheduler.VesperAlarms
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,6 +62,14 @@ class DimService : Service() {
             ACTION_STOP -> scope.launch { SettingsRepository.setEnabled(app, false) }
             ACTION_STEP_UP -> scope.launch { SettingsRepository.step(app, +5) }
             ACTION_STEP_DOWN -> scope.launch { SettingsRepository.step(app, -5) }
+            ACTION_TIMER -> {
+                val minutes = intent.getIntExtra(EXTRA_TIMER_MINUTES, TIMER_DEFAULT_MINUTES)
+                    .coerceIn(1, 120)
+                scope.launch {
+                    SettingsRepository.setTimerEnd(app, System.currentTimeMillis() + minutes * 60_000L)
+                    VesperAlarms.scheduleAutoOff(app)
+                }
+            }
         }
         // START_STICKY: after the system kills us we re-read the store and
         // restore the overlay exactly as it was.
@@ -160,18 +169,45 @@ class DimService : Service() {
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
 
+    /** "45 мин" button: sets the sleep timer from the shade. */
+    private fun pendingTimer(): PendingIntent =
+        PendingIntent.getService(
+            this,
+            ACTION_TIMER.hashCode(),
+            Intent(this, DimService::class.java)
+                .setAction(ACTION_TIMER)
+                .putExtra(EXTRA_TIMER_MINUTES, TIMER_DEFAULT_MINUTES),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
+    private fun formatClock(epochMs: Long): String {
+        val cal = java.util.Calendar.getInstance()
+        cal.timeInMillis = epochMs
+        return String.format(
+            java.util.Locale.US,
+            "%02d:%02d",
+            cal.get(java.util.Calendar.HOUR_OF_DAY),
+            cal.get(java.util.Calendar.MINUTE),
+        )
+    }
+
+    private fun notificationText(state: DimState): String = when {
+        !state.enabled -> "Выключено"
+        state.timerEnd > System.currentTimeMillis() ->
+            "${presetName(state.activePreset)} · ${state.intensity} % · таймер до ${formatClock(state.timerEnd)}"
+        else -> "${presetName(state.activePreset)} · ${state.intensity} %"
+    }
+
     private fun buildNotification(state: DimState): Notification =
         NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_moon)
             .setContentTitle("Vesper")
-            .setContentText(
-                if (state.enabled) "${presetName(state.activePreset)} · ${state.intensity} %"
-                else "Выключено"
-            )
+            .setContentText(notificationText(state))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(0, "−5 %", pending(ACTION_STEP_DOWN))
             .addAction(0, "+5 %", pending(ACTION_STEP_UP))
+            .addAction(0, "45 мин", pendingTimer())
             .addAction(0, "Выкл", pending(ACTION_STOP))
             .build()
 
@@ -211,6 +247,9 @@ class DimService : Service() {
         const val ACTION_STOP = "dev.vesper.app.action.STOP"
         const val ACTION_STEP_UP = "dev.vesper.app.action.STEP_UP"
         const val ACTION_STEP_DOWN = "dev.vesper.app.action.STEP_DOWN"
+        const val ACTION_TIMER = "dev.vesper.app.action.TIMER"
+        const val EXTRA_TIMER_MINUTES = "timer_minutes"
+        const val TIMER_DEFAULT_MINUTES = 45
 
         fun startIntent(context: Context): Intent =
             Intent(context, DimService::class.java).setAction(ACTION_START)

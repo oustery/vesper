@@ -10,6 +10,7 @@ import dev.vesper.app.data.PRESET_CUSTOM
 import dev.vesper.app.data.SettingsRepository
 import dev.vesper.app.data.TintPreset
 import dev.vesper.app.data.VesperPreset
+import dev.vesper.app.scheduler.VesperAlarms
 import dev.vesper.app.service.DimService
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.stateIn
@@ -72,6 +73,48 @@ class VesperViewModel(app: Application) : AndroidViewModel(app) {
                     SettingsRepository.setEnabled(app, false)
                 }
             }
+        }
+    }
+
+    fun setTransition(seconds: Int) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            SettingsRepository.setTransitionSeconds(app, seconds)
+        }
+    }
+
+    // ------------------------------------------------ sleep timer / schedule
+
+    fun startSleepTimer(minutes: Int) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            SettingsRepository.setTimerEnd(app, System.currentTimeMillis() + minutes * 60_000L)
+            VesperAlarms.scheduleAutoOff(app)
+        }
+    }
+
+    fun cancelSleepTimer() {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            SettingsRepository.setTimerEnd(app, 0L)
+            VesperAlarms.scheduleAutoOff(app) // alarm gets cancelled
+        }
+    }
+
+    fun setScheduleEnabled(value: Boolean) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            SettingsRepository.setScheduleEnabled(app, value)
+            VesperAlarms.scheduleDaily(app)
+        }
+    }
+
+    fun setSleepTime(startMinutes: Int, endMinutes: Int) {
+        val app = getApplication<Application>()
+        viewModelScope.launch {
+            SettingsRepository.setSleepStart(app, startMinutes)
+            SettingsRepository.setSleepEnd(app, endMinutes)
+            VesperAlarms.scheduleDaily(app)
         }
     }
 }
