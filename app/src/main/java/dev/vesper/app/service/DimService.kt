@@ -37,6 +37,8 @@ import kotlinx.coroutines.launch
 class DimService : Service() {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val windowManager: WindowManager
+        get() = getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private var overlayView: View? = null
     private var currentColor: Int = Color.TRANSPARENT
     private var animator: ValueAnimator? = null

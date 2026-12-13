@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
+import dev.vesper.app.data.SettingsRepository
 import dev.vesper.app.service.DimService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
