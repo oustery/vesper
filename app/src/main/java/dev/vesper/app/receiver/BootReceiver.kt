@@ -5,7 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.provider.Settings
 import dev.vesper.app.data.SettingsRepository
-import dev.vesper.app.service.DimService
+import dev.vesper.app.service.startDimService
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 
